@@ -1,0 +1,67 @@
+# ===========================================
+# Fichiers et dossiers à exclure du contexte
+# de construction Docker (réduit la taille)
+# ===========================================
+
+# Fichiers compilés Python
+pycache/
+*.pyc
+*.pyo
+*.pyd
+
+# Environnement virtuel
+.venv/
+venv/
+env/
+.env.local
+.env.*.local
+
+# Variables d'environnement (sécurité)
+.env
+
+# Base de données locale
+*.sqlite3
+db.sqlite3
+
+# Fichiers Git
+.git/
+.gitignore
+.gitattributes
+
+# Fichiers IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Fichiers de test et couverture
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# Fichiers statiques collectés (seront regénérés)
+staticfiles/
+collectstatic/
+
+# Fichiers médias (stockés dans MinIO, pas localement)
+media/
+
+# Fichiers Docker inutiles dans l'image
+Dockerfile
+.dockerignore
+docker-compose*.yml
+
+# Fichiers de documentation
+README.md
+*.md
+docs/
+
+# Fichiers de logs
+*.log
+
+# Fichiers système macOS
+.DS_Store
+
+# Fichiers spécifiques au projet (si présents)
+celerybeat-schedule

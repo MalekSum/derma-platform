@@ -1,0 +1,56 @@
+# Environnement Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual Environment
+venv/
+.venv/
+env/
+.env/
+
+# Fichiers de configuration IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Fichiers logs et médias
+*.log
+media/
+static/
+
+# Bases de données locales
+*.sqlite3
+db.sqlite3
+api_db.sqlite3
+auth_db.sqlite3
+frontend_db.sqlite3
+
+# OS généré
+.DS_Store
+Thumbs.db
+
+# Docker et S3 / Minio
+minio_data/
+rabbitmq_data/
+pg_data/
+.env
+*.pth

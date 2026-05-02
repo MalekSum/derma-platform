@@ -1,0 +1,375 @@
+{% extends 'base.html' %}
+{% block title %}Connexion — DermaDiag{% endblock %}
+
+{% block django_messages %}{% endblock %}
+
+{% block content %}
+<style>
+    /* ── Hide sidebar & reset layout ── */
+    .sidebar {
+        display: none !important;
+    }
+
+    .main-content {
+        margin-left: 0 !important;
+        padding: 0 !important;
+        height: 100vh !important;
+    }
+
+    /* ── Full-screen background (identical to home) ── */
+    .scene {
+        height: 100vh;
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background:
+            radial-gradient(ellipse at 20% 50%, rgba(79, 70, 229, 0.18) 0%, transparent 60%),
+            radial-gradient(ellipse at 80% 20%, rgba(16, 185, 129, 0.12) 0%, transparent 50%),
+            linear-gradient(135deg, #0f0c29 0%, #141430 50%, #0d1b2a 100%);
+        position: relative;
+        overflow: hidden;
+    }
+
+    .scene::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image: radial-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+        background-size: 32px 32px;
+    }
+
+    /* Floating glow orbs */
+    .orb {
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(80px);
+        animation: drift 12s ease-in-out infinite alternate;
+        pointer-events: none;
+    }
+
+    .orb-1 {
+        width: 400px;
+        height: 400px;
+        background: rgba(79, 70, 229, 0.25);
+        top: -10%;
+        left: -10%;
+        animation-delay: 0s;
+    }
+
+    .orb-2 {
+        width: 300px;
+        height: 300px;
+        background: rgba(16, 185, 129, 0.2);
+        bottom: -5%;
+        right: -5%;
+        animation-delay: -4s;
+    }
+
+    .orb-3 {
+        width: 200px;
+        height: 200px;
+        background: rgba(245, 158, 11, 0.15);
+        top: 40%;
+        left: 50%;
+        animation-delay: -8s;
+    }
+
+    @keyframes drift {
+        0% {
+            transform: translate(0, 0) scale(1);
+        }
+
+        100% {
+            transform: translate(30px, -30px) scale(1.08);
+        }
+    }
+
+    /* ── Login Card ── */
+    .login-card {
+        position: relative;
+        z-index: 10;
+        width: 380px;
+        max-width: calc(100vw - 40px);
+        border-radius: 24px;
+        background: rgba(255, 255, 255, 0.04);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        box-shadow:
+            0 40px 80px rgba(0, 0, 0, 0.5),
+            inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        padding: 2.2rem 2rem 1.8rem;
+    }
+
+    /* ── Header ── */
+    .card-header-block {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin-bottom: 1.8rem;
+    }
+
+    .logo-ring {
+        width: 46px;
+        height: 46px;
+        border-radius: 12px;
+        background: linear-gradient(135deg, #4f46e5, #10b981);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 4px 18px rgba(79, 70, 229, 0.45);
+        flex-shrink: 0;
+    }
+
+    .logo-ring i {
+        font-size: 1.15rem;
+        color: white;
+    }
+
+    .header-text h2 {
+        color: #fff;
+        font-size: 1.2rem;
+        font-weight: 800;
+        margin: 0 0 2px;
+        letter-spacing: -0.02em;
+    }
+
+    .header-text p {
+        color: rgba(255, 255, 255, 0.38);
+        font-size: 0.78rem;
+        margin: 0;
+    }
+
+    /* ── Error alert ── */
+    .alert-error {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        background: rgba(239, 68, 68, 0.1);
+        border: 1px solid rgba(239, 68, 68, 0.28);
+        border-radius: 12px;
+        padding: 12px 14px;
+        margin-bottom: 1.4rem;
+        animation: slideIn 0.3s ease;
+    }
+
+    @keyframes slideIn {
+        from {
+            opacity: 0;
+            transform: translateY(-6px);
+        }
+
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .alert-error-icon {
+        width: 28px;
+        height: 28px;
+        border-radius: 8px;
+        background: rgba(239, 68, 68, 0.18);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+        margin-top: 1px;
+    }
+
+    .alert-error-icon i {
+        color: #f87171;
+        font-size: 0.8rem;
+    }
+
+    .alert-error-body {
+        flex: 1;
+    }
+
+    .alert-error-title {
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: #fca5a5;
+        margin: 0 0 2px;
+        letter-spacing: 0.01em;
+    }
+
+    .alert-error-msg {
+        font-size: 0.78rem;
+        color: rgba(252, 165, 165, 0.75);
+        margin: 0;
+        line-height: 1.45;
+    }
+
+    /* ── Form ── */
+    .form-label-custom {
+        display: block;
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: rgba(255, 255, 255, 0.55);
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        margin-bottom: 0.45rem;
+    }
+
+    .input-wrap {
+        position: relative;
+    }
+
+    .input-wrap i {
+        position: absolute;
+        left: 13px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: rgba(255, 255, 255, 0.28);
+        font-size: 0.85rem;
+        pointer-events: none;
+    }
+
+    .input-custom {
+        width: 100%;
+        padding: 12px 14px 12px 38px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.11);
+        border-radius: 11px;
+        color: #fff;
+        font-size: 0.9rem;
+        outline: none;
+        transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+        box-sizing: border-box;
+    }
+
+    .input-custom::placeholder {
+        color: rgba(255, 255, 255, 0.22);
+    }
+
+    .input-custom:focus {
+        border-color: rgba(79, 70, 229, 0.65);
+        background: rgba(79, 70, 229, 0.07);
+        box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.18);
+    }
+
+    .form-group {
+        margin-bottom: 1.1rem;
+    }
+
+    /* ── Submit Button ── */
+    .btn-login {
+        width: 100%;
+        padding: 13px;
+        border: none;
+        border-radius: 12px;
+        font-size: 0.92rem;
+        font-weight: 700;
+        cursor: pointer;
+        background: linear-gradient(135deg, #4f46e5 0%, #10b981 100%);
+        color: white;
+        margin-top: 0.6rem;
+        position: relative;
+        overflow: hidden;
+        transition: transform 0.2s, box-shadow 0.2s;
+        box-shadow: 0 4px 20px rgba(79, 70, 229, 0.38);
+        letter-spacing: 0.01em;
+    }
+
+    .btn-login:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 28px rgba(79, 70, 229, 0.52);
+    }
+
+    .btn-login:active {
+        transform: translateY(0);
+    }
+
+    /* ── Footer ── */
+    .card-foot {
+        text-align: center;
+        margin-top: 1.3rem;
+        font-size: 0.72rem;
+        color: rgba(255, 255, 255, 0.18);
+        letter-spacing: 0.04em;
+    }
+
+    .back-link {
+        display: block;
+        text-align: center;
+        margin-top: 1.2rem;
+        font-size: 0.82rem;
+        color: rgba(255, 255, 255, 0.35);
+        cursor: pointer;
+        transition: color 0.2s;
+        text-decoration: none;
+    }
+
+    .back-link:hover {
+        color: rgba(255, 255, 255, 0.65);
+    }
+</style>
+
+<div class="scene">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+
+    <div class="login-card">
+
+        <!-- Header -->
+        <div class="card-header-block">
+            <div class="logo-ring">
+                <i class="fas fa-microscope"></i>
+            </div>
+            <div class="header-text">
+                <h2>DermaDiag</h2>
+                <p>Espace professionnel sécurisé</p>
+            </div>
+        </div>
+
+        <!-- Error messages -->
+        {% if messages %}
+        {% for message in messages %}
+        <div class="alert-error">
+            <div class="alert-error-icon">
+                <i class="fas fa-exclamation-triangle"></i>
+            </div>
+            <div class="alert-error-body">
+                <p class="alert-error-title">Authentification échouée</p>
+                <p class="alert-error-msg">{{ message }}</p>
+            </div>
+        </div>
+        {% endfor %}
+        {% endif %}
+
+        <!-- Form -->
+        <form method="post" action="{% url 'login' %}">
+            {% csrf_token %}
+
+            <div class="form-group">
+                <label class="form-label-custom">Adresse e-mail</label>
+                <div class="input-wrap">
+                    <i class="fas fa-envelope"></i>
+                    <input type="email" name="email" class="input-custom" placeholder="medecin@dermadiag.fr"
+                        autocomplete="email" required>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label-custom">Mot de passe</label>
+                <div class="input-wrap">
+                    <i class="fas fa-lock"></i>
+                    <input type="password" name="password" class="input-custom" placeholder="••••••••••"
+                        autocomplete="current-password" required>
+                </div>
+            </div>
+
+            <button type="submit" class="btn-login">
+                <i class="fas fa-sign-in-alt me-2"></i>Se connecter
+            </button>
+        </form>
+        <a href="{% url 'home' %}" class="back-link">← Retour à l'accueil</a>
+
+        <div class="card-foot">© 2026 DermaDiag · Tous droits réservés</div>
+    </div>
+</div>
+
+{% endblock %}

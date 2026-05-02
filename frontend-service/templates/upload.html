@@ -1,0 +1,99 @@
+{% extends 'base.html' %}
+{% block title %}Nouveau diagnostic - DermaDiag{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="fw-bold"><i class="bi bi-cloud-upload me-2"></i>Nouveau diagnostic</h4>
+    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i> Retour
+    </a>
+</div>
+
+<div class="row justify-content-center">
+    <div class="col-lg-8">
+        <div class="card stat-card">
+            <div class="card-body p-5 text-center">
+                <div class="mb-4">
+                    <div class="rounded-circle bg-primary bg-opacity-10 p-4 d-inline-flex">
+                        <i class="bi bi-image fs-1 text-primary"></i>
+                    </div>
+                </div>
+                <h5 class="fw-bold mb-3">Téléverser une image dermatoscopique</h5>
+                <p class="text-muted mb-4">
+                    Formats acceptés : JPG, PNG (max 10 Mo)<br>
+                    L'image sera analysée par notre intelligence artificielle.
+                </p>
+
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
+                            {{ message }}
+                            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+                        </div>
+                    {% endfor %}
+                {% endif %}
+
+                <!-- ✅ Afficher pour quel patient -->
+                {% if patient_id and user_role == 'medecin' %}
+                <div class="alert alert-info mb-3">
+                    <i class="bi bi-person-check me-2"></i>
+                    Diagnostic pour le patient <strong>#{{ patient_id }}</strong>
+                </div>
+                {% endif %}
+
+                <form method="post" enctype="multipart/form-data">
+                    {% csrf_token %}
+
+                    <!-- ✅ CRUCIAL : patient_id caché -->
+                    {% if patient_id %}
+                        <input type="hidden" name="patient_id" value="{{ patient_id }}">
+                    {% endif %}
+
+                    <div class="mb-4">
+                        <input 
+                            type="file" 
+                            name="image" 
+                            id="imageInput" 
+                            accept="image/jpeg,image/png" 
+                            class="form-control form-control-lg" 
+                            required 
+                            onchange="previewImage(event)"
+                        >
+                    </div>
+
+                    <div id="imagePreview" class="mb-4 d-none">
+                        <img id="preview" src="#" alt="Aperçu" 
+                             class="img-fluid rounded" 
+                             style="max-height: 300px;">
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-lg px-5">
+                        <i class="bi bi-search me-2"></i>Analyser
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card stat-card mt-4">
+            <div class="card-body p-4">
+                <h6 class="fw-semibold mb-3">
+                    <i class="bi bi-info-circle me-2"></i>Instructions
+                </h6>
+                <ul class="mb-0 text-muted">
+                    <li>Assurez-vous que l'image est bien éclairée et nette.</li>
+                    <li>La lésion doit être centrée et occuper la majeure partie de l'image.</li>
+                    <li>Évitez les ombres ou les reflets.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+function previewImage(event) {
+    const preview    = document.getElementById('preview');
+    const previewDiv = document.getElementById('imagePreview');
+    preview.src = URL.createObjectURL(event.target.files[0]);
+    previewDiv.classList.remove('d-none');
+}
+</script>
+{% endblock %}

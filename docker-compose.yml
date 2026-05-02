@@ -1,0 +1,339 @@
+# ================================================================
+# docker-compose.yml - Plateforme de Diagnostic Dermatologique
+# Version FINALE avec MinIO, Consul, Healthchecks et Bucket Auto-Création
+# ================================================================
+
+services:
+  # ═══════════════════════════════════════════════════════════
+  # Infrastructure
+  # ═══════════════════════════════════════════════════════════
+
+  # Reverse Proxy & Load Balancer (Traefik)
+  traefik:
+    image: traefik:v2.10
+    container_name: traefik
+    command:
+      - "--configFile=/etc/traefik/traefik.yml"
+
+    ports:
+      - "8081:80"                                 # HTTP
+      - "8080:8080"                             # Dashboard Traefik
+    volumes:
+      - "/var/run/docker.sock:/var/run/docker.sock:ro"
+      - "./traefik/traefik.yml:/etc/traefik/traefik.yml:ro"
+    networks:
+      - derma-net
+    restart: on-failure
+
+  # Service Discovery (Consul)
+  consul:
+    image: hashicorp/consul:1.15                # ✅ Image officielle corrigée
+    container_name: consul
+    command: agent -dev -client=0.0.0.0
+    ports:
+      - "8500:8500"                             # Interface Web Consul
+    networks:
+      - derma-net
+    restart: on-failure
+
+  # Message Broker (RabbitMQ)
+  rabbitmq:
+    image: rabbitmq:3-management
+    container_name: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-guest}
+    ports:
+      - "5672:5672"                             # AMQP
+      - "15672:15672"                           # Management UI
+    networks:
+      - derma-net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: on-failure
+
+  # Stockage Objets (MinIO)
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:-minioadmin}
+    ports:
+      - "9000:9000"                             # Port API S3
+      - "9001:9001"                             # Console Web MinIO
+    volumes:
+      - minio_data:/data
+    networks:
+      - derma-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: on-failure
+
+  # Initialisation MinIO (création automatique du bucket)
+  minio-init:
+    image: minio/mc:latest
+    container_name: minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    entrypoint: >
+      /bin/sh -c "
+      mc alias set local http://minio:9000 ${MINIO_USER:-minioadmin} ${MINIO_PASSWORD:-minioadmin} &&
+      mc mb --ignore-existing local/${AWS_STORAGE_BUCKET_NAME:-diagnostic-images} &&
+      mc anonymous set download local/${AWS_STORAGE_BUCKET_NAME:-diagnostic-images} &&
+      echo '✅ Bucket MinIO prêt.'
+      "
+    networks:
+      - derma-net
+
+  # ═══════════════════════════════════════════════════════════
+  # Bases de données
+  # ═══════════════════════════════════════════════════════════
+
+  postgres-auth:
+    image: postgres:15
+    container_name: postgres-auth
+    environment:
+      POSTGRES_DB: auth_db
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    volumes:
+      - pgdata_auth:/var/lib/postgresql/data
+    networks:
+      - derma-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d auth_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: on-failure
+
+  # Base de données API
+  postgres-api:
+    image: postgres:15
+    container_name: postgres-api
+    environment:
+      POSTGRES_DB: api_db
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    volumes:
+      - pgdata_api:/var/lib/postgresql/data
+    networks:
+      - derma-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d api_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    restart: on-failure
+
+  # ═══════════════════════════════════════════════════════════
+  # Services Applicatifs
+  # ═══════════════════════════════════════════════════════════
+
+  # Service d'Authentification (Django + JWT)
+  auth-service:
+    build: ./auth-service
+    container_name: auth-service 
+    volumes:
+      - ./auth-service:/app
+    environment:
+      - DEBUG=1
+      - DATABASE_URL=postgresql://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@postgres-auth:5432/auth_db
+      - CONSUL_HOST=consul
+      - EMAIL_HOST_USER=${EMAIL_HOST_USER}
+      - EMAIL_HOST_PASSWORD=${EMAIL_HOST_PASSWORD}
+      - DEFAULT_FROM_EMAIL=${DEFAULT_FROM_EMAIL}
+    depends_on:
+      postgres-auth:
+        condition: service_healthy
+      consul:
+        condition: service_started
+    networks:
+      - derma-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.auth.rule=PathPrefix(`/auth`) || PathPrefix(`/admin/`) || PathPrefix(`/static/`)"
+      - "traefik.http.services.auth.loadbalancer.server.port=8000"
+    restart: on-failure
+    command: >
+      sh -c "
+        sleep 10 &&
+        curl -X PUT -d '{\"Name\": \"auth-service\", \"Address\": \"auth-service\", \"Port\": 8000}' http://consul:8500/v1/agent/service/register &&
+        python manage.py migrate &&
+        gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 60
+      "
+
+
+  # Service API Métier (Django + DRF)
+  api-service:
+    build: ./api-service
+    container_name: api-service
+    volumes:
+      - ./api-service:/app
+    environment:
+      - DEBUG=1
+      - DATABASE_URL=postgresql://${DB_USER:-postgres}:${DB_PASSWORD:-postgres}@postgres-api:5432/api_db
+      - CELERY_BROKER_URL=amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
+      # MinIO / S3
+      - AWS_ACCESS_KEY_ID=${MINIO_USER:-minioadmin}
+      - AWS_SECRET_ACCESS_KEY=${MINIO_PASSWORD:-minioadmin}
+      - AWS_STORAGE_BUCKET_NAME=diagnostic-images
+      - AWS_S3_ENDPOINT_URL=http://minio:9000
+      - AWS_S3_REGION_NAME=us-east-1
+      - AWS_S3_USE_SSL=False
+      # Autres services
+      - CONSUL_HOST=consul
+      - AUTH_SERVICE_URL=http://auth-service:8000/auth/
+      - INTERNAL_SECRET=${INTERNAL_SECRET}
+      - MINIO_PUBLIC_URL=http://localhost:9000   # Pour générer les URLs publiques des images
+    depends_on:
+      postgres-api:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    networks:
+      - derma-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.api.rule=PathPrefix(`/api`)"
+      - "traefik.http.services.api.loadbalancer.server.port=8000"
+    restart: on-failure
+    command: >
+      sh -c "
+        sleep 10 &&
+        curl -X PUT -d '{\"Name\": \"api-service\", \"Address\": \"api-service\", \"Port\": 8000}' http://consul:8500/v1/agent/service/register &&
+        python manage.py migrate &&
+        gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 60
+      "
+    
+  # Service Worker Asynchrone (Celery)
+  worker-service:
+    build: ./worker-service
+    container_name: worker-service
+    volumes:
+      - ./worker-service:/app
+    environment:
+      - API_SERVICE_URL=http://api-service:8000
+      - AI_SERVICE_URL=http://ai-service:8000
+      - CELERY_BROKER_URL=amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASS:-guest}@rabbitmq:5672/
+      - INTERNAL_SECRET=${INTERNAL_SECRET}
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      api-service:
+        condition: service_healthy           # ✅ Attend que l'API soit vraiment prête
+    networks:
+      - derma-net
+    restart: on-failure
+    command: >
+      sh -c "
+        sleep 10 &&
+        curl -X PUT -d '{\"Name\": \"worker-service\", \"Address\": \"worker-service\", \"Port\": 5555}' http://consul:8500/v1/agent/service/register &&
+        celery -A celery_app worker --loglevel=info --queues=dl_queue
+      "
+
+  # Service Interface Utilisateur (Django Templates)
+  frontend-service:
+    build: ./frontend-service
+    container_name: frontend-service
+    volumes:
+      - ./frontend-service:/app
+    environment:
+      - API_URL=http://api-service:8000/api/
+      - AUTH_URL=http://auth-service:8000/auth/
+      - MINIO_PUBLIC_URL=http://localhost:9000   # Pour afficher les images
+      - CONSUL_HOST=consul
+    depends_on:
+      consul:
+        condition: service_started
+    networks:
+      - derma-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health/"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.frontend.rule=PathPrefix(`/`)"
+      - "traefik.http.routers.frontend.entrypoints=web"
+      - "traefik.http.routers.frontend.priority=1"
+      - "traefik.http.services.frontend.loadbalancer.server.port=8000"
+    restart: on-failure
+    command: >
+      sh -c "
+        sleep 10 &&
+        curl -X PUT -d '{\"Name\": \"frontend-service\", \"Address\": \"frontend-service\", \"Port\": 8000}' http://consul:8500/v1/agent/service/register &&
+        python manage.py migrate &&
+        gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --timeout 60
+      "
+
+  # Service Intelligence Artificielle (FastAPI)
+  ai-service:
+    build: ./ai-service
+    container_name: ai-service
+    volumes:
+      - ./ai-service:/app
+    deploy:
+      resources:
+        limits:
+          memory: 4G
+    environment:
+      - CONSUL_HOST=consul
+    depends_on:
+      consul:
+        condition: service_started
+    networks:
+      - derma-net
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.ai.rule=PathPrefix(`/predict`)"
+      - "traefik.http.services.ai.loadbalancer.server.port=8000"
+    restart: on-failure
+    command: >
+      sh -c "
+        sleep 5 &&
+        curl -X PUT -d '{\"Name\": \"ai-service\", \"Address\": \"ai-service\", \"Port\": 8000}' http://consul:8500/v1/agent/service/register &&
+        uvicorn app:app --host 0.0.0.0 --port 8000
+      "
+
+# ═══════════════════════════════════════════════════════════
+# Réseaux et Volumes
+# ═══════════════════════════════════════════════════════════
+networks:
+  derma-net:
+    driver: bridge
+
+volumes:
+  pgdata_auth:
+  pgdata_api:
+  minio_data:

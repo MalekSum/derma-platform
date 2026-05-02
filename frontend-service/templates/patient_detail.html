@@ -1,0 +1,281 @@
+{% extends 'base.html' %}
+{% block title %}Dossier patient - DermaDiag{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary mb-2">
+            <i class="bi bi-arrow-left me-1"></i> Retour au tableau de bord
+        </a>
+        <h4 class="fw-bold mt-2">
+            <i class="bi bi-person-badge me-2"></i>Dossier patient
+        </h4>
+    </div>
+</div>
+<div class="row">
+
+    <!-- ============================================================ -->
+    <!-- Informations du patient                                      -->
+    <!-- ============================================================ -->
+    <div class="col-lg-4">
+        <div class="card stat-card mb-4">
+            <div class="card-header bg-white py-3">
+                <h5 class="mb-0 fw-semibold">
+                    <i class="bi bi-person me-2"></i>Informations
+                </h5>
+            </div>
+            <div class="card-body">
+                <div class="text-center mb-3">
+                    <div class="patient-avatar mx-auto mb-3" style="width:80px;height:80px;font-size:2rem;">
+                        {{ patient.first_name|first|upper|default:"P" }}
+                    </div>
+                    <h5 class="fw-bold">
+                        {{ patient.first_name }} {{ patient.last_name }}
+                    </h5>
+                    <span class="badge bg-primary">ID Patient: #{{ patient.id }}</span>
+                </div>
+                <hr>
+                <ul class="list-unstyled">
+                    <li class="mb-2">
+                        <i class="bi bi-envelope me-2 text-muted"></i>
+                        <strong>Email:</strong>
+                        {{ patient.email|default:"Non renseigné" }}
+                    </li>
+                    <li class="mb-2">
+                        <i class="bi bi-telephone me-2 text-muted"></i>
+                        <strong>Téléphone:</strong>
+                        {{ patient.telephone|default:"Non renseigné" }}
+                    </li>
+                    <li class="mb-2">
+                        <i class="bi bi-calendar me-2 text-muted"></i>
+                        <strong>Ajouté le:</strong>
+                        {{ patient.created_at|slice:":10" }}
+                    </li>
+                    <li class="mb-2">
+                        <i class="bi bi-clipboard2-check me-2 text-muted"></i>
+                        <strong>Total diagnostics:</strong>
+                        {{ diagnostics|length }}
+                    </li>
+                </ul>
+
+                <hr>
+
+                <!-- ✅ Actions patient -->
+                <div class="d-grid gap-2">
+
+                    <button class="btn btn-outline-danger btn-sm" onclick="confirmDelete({{ patient.id }})">
+                        <i class="bi bi-trash me-2"></i>
+                        Supprimer le patient
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- Diagnostics du patient                                       -->
+    <!-- ============================================================ -->
+    <div class="col-lg-8">
+        <div class="card stat-card">
+            <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+                <h5 class="mb-0 fw-semibold">
+                    <i class="bi bi-clipboard2-pulse me-2"></i>
+                    Diagnostics
+                    <span class="badge bg-secondary ms-2">{{ diagnostics|length }}</span>
+                </h5>
+                <!-- Hidden Upload Form -->
+                <form id="uploadForm-{{ patient.id }}" action="{% url 'upload' %}" method="post"
+                    enctype="multipart/form-data" style="display:none;">
+                    {% csrf_token %}
+                    <input type="hidden" name="patient_id" value="{{ patient.id }}">
+                    <input type="file" id="fileInput-{{ patient.id }}" name="image" accept="image/*"
+                        onchange="document.getElementById('uploadForm-{{ patient.id }}').submit();">
+                </form>
+
+                <button type="button" onclick="document.getElementById('fileInput-{{ patient.id }}').click();" class="btn btn-primary btn-sm">
+                    <i class="bi bi-cloud-upload me-1"></i>Commencer une analyse
+                </button>
+            </div>
+
+            <div class="card-body p-0">
+                {% if diagnostics %}
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Date</th>
+                                <th>Image</th>
+                                <th>Prédiction</th>
+                                <th>Confiance</th>
+                                <th>Statut</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for d in diagnostics %}
+                            <tr>
+                                <!-- Date -->
+                                <td>
+                                    <small>{{ d.created_at|slice:":10"|default:"---" }}</small>
+                                </td>
+
+                                <!-- Image -->
+                                <td>
+                                    {% if d.image_b64 %}
+                                    <img src="{{ d.image_b64 }}" alt="diagnostic" class="rounded"
+                                        style="width:45px;height:45px;object-fit:cover;">
+                                    {% elif d.image %}
+                                    <img src="{{ d.image }}" alt="diagnostic" class="rounded"
+                                        style="width:45px;height:45px;object-fit:cover;">
+                                    {% else %}
+                                    <span class="text-muted">—</span>
+                                    {% endif %}
+                                </td>
+
+                                <!-- Prédiction (Nom complet + couleur) -->
+                                <td>
+                                    <div class="fw-bold mb-1" style="font-size:0.95rem; color:#4b5563;">#{{ d.id }}</div>
+                                    {% if d.prediction %}
+                                        {% if d.prediction == 'nv' %}
+                                            <span class="badge bg-success">Naevus mélanocytaire</span>
+                                        {% elif d.prediction == 'mel' %}
+                                            <span class="badge bg-danger">Mélanome</span>
+                                        {% elif d.prediction == 'bkl' %}
+                                            <span class="badge bg-info text-dark">Kératose bénigne</span>
+                                        {% elif d.prediction == 'bcc' %}
+                                            <span class="badge bg-warning text-dark">Carcinome basocellulaire</span>
+                                        {% elif d.prediction == 'akiec' %}
+                                            <span class="badge bg-orange" style="background-color:#fd7e14;">Kératose actinique</span>
+                                        {% elif d.prediction == 'df' %}
+                                            <span class="badge bg-secondary">Dermatofibrome</span>
+                                        {% elif d.prediction == 'vasc' %}
+                                            <span class="badge bg-purple" style="background-color:#6f42c1;">Lésion vasculaire</span>
+                                        {% else %}
+                                            <span class="badge bg-dark">{{ d.prediction }}</span>
+                                        {% endif %}
+                                    {% else %}
+                                    <span class="text-muted fst-italic">En attente...</span>
+                                    {% endif %}
+                                </td>
+
+                                <!-- Confiance -->
+                                <td>
+                                    {% if d.confidence %}
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="progress flex-grow-1" style="height:6px;width:60px;">
+                                            <div class="progress-bar bg-success"
+                                                style="width:{{ d.confidence|floatformat:0 }}%">
+                                            </div>
+                                        </div>
+                                        <small class="text-nowrap">
+                                            {{ d.confidence|floatformat:1 }}%
+                                        </small>
+                                    </div>
+                                    {% else %}
+                                    <span class="text-muted">—</span>
+                                    {% endif %}
+                                </td>
+
+                                <!-- Statut -->
+                                <td>
+                                    <span class="badge
+                                    {% if d.status == 'completed' %}bg-success
+                                    {% elif d.status == 'validated' %}bg-primary
+                                    {% elif d.status == 'processing' %}bg-warning text-dark
+                                    {% elif d.status == 'pending' %}bg-secondary
+                                    {% elif d.status == 'failed' %}bg-danger
+                                    {% elif d.status == 'rejected' %}bg-danger
+                                    {% else %}bg-secondary
+                                    {% endif %}">
+                                        {% if d.status == 'completed' %}Terminé
+                                        {% elif d.status == 'validated' %}Validé
+                                        {% elif d.status == 'processing' %}En cours
+                                        {% elif d.status == 'pending' %}En attente
+                                        {% elif d.status == 'failed' %}Échoué
+                                        {% elif d.status == 'rejected' %}Rejeté
+                                        {% else %}{{ d.status }}
+                                        {% endif %}
+                                    </span>
+                                </td>
+
+                                <!-- ✅ Actions -->
+                                <td>
+                                    <div class="d-flex gap-1">
+                                        <!-- Voir résultat -->
+                                        <a href="{% url 'result' diagnostic_id=d.id %}"
+                                            class="btn btn-sm btn-outline-primary" title="Voir le résultat">
+                                            <i class="bi bi-eye"></i>
+                                        </a>
+
+                                        <!-- Télécharger rapport -->
+                                        <a href="{% url 'download_diagnostic' d.id %}"
+                                            class="btn btn-sm btn-outline-secondary" title="Télécharger le rapport">
+                                            <i class="bi bi-download"></i>
+                                        </a>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                {% else %}
+                <!-- Aucun diagnostic -->
+                <div class="text-center py-5 text-muted">
+                    <i class="bi bi-folder2-open fs-1 mb-3 opacity-50 d-block"></i>
+                    <p class="mb-3">Aucun diagnostic pour ce patient.</p>
+                    <button type="button" onclick="document.getElementById('fileInput-{{ patient.id }}').click();"
+                        class="btn btn-primary">
+                        <i class="bi bi-cloud-upload me-2"></i>
+                        Commencer une analyse
+                    </button>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- Script suppression patient                                   -->
+<!-- ============================================================ -->
+<script>
+    function confirmDelete(patientId) {
+        if (confirm('Êtes-vous sûr de vouloir supprimer ce patient ?\nCette action est irréversible.')) {
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = `/patient/${patientId}/delete/`;
+
+            const csrf = document.createElement('input');
+            csrf.type = 'hidden';
+            csrf.name = 'csrfmiddlewaretoken';
+            csrf.value = '{{ csrf_token }}';
+
+            form.appendChild(csrf);
+            document.body.appendChild(form);
+            form.submit();
+        }
+    }
+
+    // Auto-refresh when an analysis is running
+    document.addEventListener("DOMContentLoaded", function() {
+        let hasPending = false;
+        // The text is inside a span with 'fst-italic' or 'text-muted'
+        const spans = document.querySelectorAll('span.fst-italic');
+        for (let s of spans) {
+            if (s.textContent.includes('En attente')) {
+                hasPending = true;
+                break;
+            }
+        }
+        
+        if (hasPending) {
+            setTimeout(function() {
+                window.location.reload();
+            }, 3000); // refresh after 3 seconds
+        }
+    });
+</script>
+
+{% endblock %}

@@ -1,0 +1,25 @@
+# ===========================================
+# Configuration statique de Traefik
+# ===========================================
+
+# Point d'entrée HTTP
+entryPoints:
+  web:
+    address: ":80"
+
+# Activation du dashboard (accessible sur le port 8080)
+api:
+  insecure: true
+  dashboard: true
+
+# Provider Docker (découverte automatique des conteneurs)
+providers:
+  docker:
+    endpoint: "unix:///var/run/docker.sock"
+    exposedByDefault: false
+    network: derma-net
+    watch: true
+
+# Logs
+log:
+  level: INFO

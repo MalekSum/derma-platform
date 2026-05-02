@@ -1,0 +1,263 @@
+[{% extends 'base.html' %}
+{% block title %}Résultat du diagnostic - DermaDiag{% endblock %}
+{% block content %}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h4 class="fw-bold">
+        <i class="bi bi-clipboard2-pulse me-2"></i>Résultat du diagnostic
+    </h4>
+    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary">
+        <i class="bi bi-arrow-left"></i> Tableau de bord
+    </a>
+</div>
+
+
+
+{% if error_message %}
+    <div class="alert alert-danger">
+        <i class="bi bi-exclamation-triangle-fill me-2"></i>{{ error_message }}
+    </div>
+    <div class="text-center">
+        <a href="{% url 'dashboard' %}" class="btn btn-primary">Retour</a>
+    </div>
+
+{% elif diagnostic %}
+<div class="row">
+
+    <!-- ============================================================ -->
+    <!-- Détails diagnostic                                           -->
+    <!-- ============================================================ -->
+    <div class="col-lg-8">
+        <div class="card stat-card mb-4">
+            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+                <h5 class="mb-0 fw-semibold">
+                    <i class="bi bi-file-text me-2"></i>
+                    Détails du diagnostic #{{ diagnostic.id }} - {{ diagnostic.patient_first_name }} {{ diagnostic.patient_last_name }}
+                </h5>
+                <span class="badge
+                    {% if diagnostic.status == 'completed' %}bg-success
+                    {% elif diagnostic.status == 'validated' %}bg-primary
+                    {% elif diagnostic.status == 'processing' %}bg-warning text-dark
+                    {% elif diagnostic.status == 'pending' %}bg-secondary
+                    {% elif diagnostic.status == 'failed' %}bg-danger
+                    {% elif diagnostic.status == 'rejected' %}bg-danger
+                    {% else %}bg-secondary{% endif %}">
+                    {% if diagnostic.status == 'completed' %}Terminé
+                    {% elif diagnostic.status == 'validated' %}Validé
+                    {% elif diagnostic.status == 'processing' %}En cours
+                    {% elif diagnostic.status == 'pending' %}En attente
+                    {% elif diagnostic.status == 'failed' %}Échoué
+                    {% elif diagnostic.status == 'rejected' %}Rejeté
+                    {% else %}{{ diagnostic.status }}{% endif %}
+                </span>
+            </div>
+            <div class="card-body p-4">
+
+                <!-- Dates -->
+                <div class="row mb-4">
+                    <div class="col-md-6 mb-3">
+                        <label class="text-muted small">Date de création</label>
+                        <div class="fw-semibold">
+                            {{ diagnostic.created_at|slice:":10" }}
+                            {{ diagnostic.created_at|slice:"11:19" }}
+                        </div>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="text-muted small">Dernière mise à jour</label>
+                        <div class="fw-semibold">
+                            {{ diagnostic.updated_at|slice:":10" }}
+                            {{ diagnostic.updated_at|slice:"11:19" }}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Image + Résultat -->
+                <div class="row mb-4">
+                    <div class="col-md-7 mb-3">
+                        <label class="text-muted small fw-bold mb-2">Images Diagnostiques</label>
+                        <div class="d-flex flex-wrap gap-3">
+                            {% if diagnostic.image_b64 %}
+                                <div class="text-center">
+                                    <img src="{{ diagnostic.image_b64 }}"
+                                         alt="Image diagnostique"
+                                         class="img-fluid rounded border shadow-sm"
+                                         style="max-height:220px; object-fit: cover;">
+                                    <div class="small text-muted mt-2 fw-semibold">Originale</div>
+                                </div>
+                            {% elif diagnostic.image %}
+                                <div class="text-center">
+                                    <img src="{{ diagnostic.image }}"
+                                         alt="Image diagnostique"
+                                         class="img-fluid rounded border shadow-sm"
+                                         style="max-height:220px; object-fit: cover;">
+                                    <div class="small text-muted mt-2 fw-semibold">Originale</div>
+                                </div>
+                            {% else %}
+                                <span class="text-muted">Aucune image</span>
+                            {% endif %}
+
+                            {% if diagnostic.gradcam_image %}
+                                <div class="text-center">
+                                    <img src="data:image/png;base64,{{ diagnostic.gradcam_image }}"
+                                         alt="Grad-CAM"
+                                         class="img-fluid rounded border shadow-sm"
+                                         style="max-height:220px; object-fit: cover; border-color: #E63946 !important;">
+                                    <div class="small mt-2 fw-bold" style="color: #E63946;">
+                                        <i class="bi bi-fire me-1"></i>Grad-CAM
+                                    </div>
+                                </div>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="text-muted small fw-bold mb-2">Résultat de l'IA</label>
+                        {% if diagnostic.prediction %}
+                        <div class="mb-2">
+                            <span class="badge bg-primary fs-6">
+                                {{ diagnostic.prediction }}
+                            </span>
+                            {% if diagnostic.confidence %}
+                            <span class="ms-2 text-muted">
+                                ({{ diagnostic.confidence|floatformat:1 }}% de confiance)
+                            </span>
+                            {% endif %}
+                        </div>
+                        {% if diagnostic.confidence %}
+                        <div class="progress mb-3" style="height:10px;">
+                            <div class="progress-bar
+                                {% if diagnostic.confidence >= 80 %}bg-success
+                                {% elif diagnostic.confidence >= 60 %}bg-warning
+                                {% else %}bg-danger{% endif %}"
+                                 style="width:{{ diagnostic.confidence|floatformat:0 }}%">
+                            </div>
+                        </div>
+                        {% endif %}
+                        {% else %}
+                        <p class="text-muted fst-italic">Analyse en cours...</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Commentaire médecin existant -->
+                {% if diagnostic.medecin_comment %}
+                <div class="alert alert-light border">
+                    <i class="bi bi-chat-quote me-2"></i>
+                    <strong>Commentaire du médecin :</strong><br>
+                    {{ diagnostic.medecin_comment }}
+                </div>
+                {% endif %}
+
+                <hr>
+                <div class="alert alert-info mb-0">
+                    <i class="bi bi-info-circle-fill me-2"></i>
+                    Les résultats de l'IA sont indicatifs et doivent être confirmés
+                    par un professionnel de santé.
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- Actions                                                      -->
+    <!-- ============================================================ -->
+    <div class="col-lg-4">
+        <div class="card stat-card mb-4">
+            <div class="card-header bg-white py-3">
+                <h6 class="mb-0 fw-semibold">
+                    <i class="bi bi-gear me-2"></i>Actions
+                </h6>
+            </div>
+            <div class="card-body">
+
+                {% if user_role == 'medecin' %}
+
+                    <!-- ✅ Valider -->
+                    {% if diagnostic.status != 'validated' and diagnostic.status != 'rejected' %}
+                    <form method="POST"
+                          action="{% url 'validate_diagnostic' diagnostic.id %}">
+                        {% csrf_token %}
+                        <button type="submit"
+                                class="btn btn-success w-100 mb-2"
+                                onclick="return confirm('Valider ce diagnostic ?')">
+                            <i class="bi bi-check-circle me-1"></i>Valider
+                        </button>
+                    </form>
+                    <!-- ✅ Rejeter -->
+                    <form method="POST"
+                          action="{% url 'reject_diagnostic' diagnostic.id %}">
+                        {% csrf_token %}
+                        <button type="submit"
+                                class="btn btn-outline-danger w-100 mb-3"
+                                onclick="return confirm('Rejeter ce diagnostic ?')">
+                            <i class="bi bi-x-circle me-1"></i>Rejeter
+                        </button>
+                    </form>
+                    {% endif %}
+
+                    <hr>
+
+                    <!-- ✅ Formulaire commentaire -->
+                    <form method="POST"
+                          action="{% url 'result' diagnostic_id=diagnostic.id %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="comment">
+                        <div class="mb-2">
+                            <label class="form-label fw-semibold small">
+                                <i class="bi bi-chat-left-text me-1"></i>
+                                Commentaire médical
+                            </label>
+                            <textarea
+                                name="comment"
+                                class="form-control"
+                                rows="4"
+                                placeholder="Votre observation médicale..."
+                            >{{ diagnostic.medecin_comment|default:"" }}</textarea>
+                        </div>
+                        <button type="submit" class="btn btn-outline-primary w-100">
+                            <i class="bi bi-save me-1"></i>
+                            Enregistrer commentaire
+                        </button>
+                    </form>
+
+                {% else %}
+                    <!-- Patient -->
+                    <a href="{% url 'download_diagnostic' diagnostic.id %}"
+                       class="btn btn-outline-primary w-100">
+                        <i class="bi bi-download me-1"></i>
+                        Télécharger le rapport
+                    </a>
+                {% endif %}
+
+            </div>
+        </div>
+
+        <!-- Info card -->
+        <div class="card stat-card">
+            <div class="card-header bg-white py-3">
+                <h6 class="mb-0 fw-semibold">
+                    <i class="bi bi-question-circle me-2"></i>À savoir
+                </h6>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted">
+                    Notre IA a été entraînée sur des milliers d'images dermatoscopiques.
+                </p>
+                <p class="small text-muted mb-0">
+                    Les résultats ne remplacent pas un avis médical.
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% else %}
+<div class="alert alert-warning">
+    <i class="bi bi-exclamation-triangle-fill me-2"></i>
+    Aucun diagnostic spécifié.
+</div>
+<div class="text-center">
+    <a href="{% url 'dashboard' %}" class="btn btn-primary">Retour</a>
+</div>
+{% endif %}
+
+{% endblock %}

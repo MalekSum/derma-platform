@@ -1,0 +1,514 @@
+{% extends 'base.html' %}
+{% block title %}Tableau de bord Médecin - DermaDiag{% endblock %}
+{% block content %}
+
+{% if active_tab == 'profil' %}
+<!-- ============================================================ -->
+<!-- PROFIL MEDECIN                                                 -->
+<!-- ============================================================ -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4 class="mb-0 fw-bold">Mon Profil</h4>
+        <small class="text-muted">Mettez à jour vos informations professionnelles.</small>
+    </div>
+</div>
+
+<div class="card stat-card mb-4" style="max-width: 600px;">
+    <div class="card-body">
+        <form method="post" action="{% url 'dashboard' %}?tab=profil" enctype="multipart/form-data">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="update_profile">
+            
+            <div class="text-center mb-4">
+                <div class="patient-avatar mx-auto mb-3" style="width: 100px; height: 100px; font-size: 40px;">
+                    {{ user_first_name|first|upper|default:"M" }}
+                </div>
+                <div>
+                    <label class="btn btn-sm btn-outline-primary">
+                        <i class="bi bi-camera"></i> Changer la photo
+                        <input type="file" name="photo" style="display: none;" accept="image/*">
+                    </label>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Prénom</label>
+                    <input type="text" name="first_name" class="form-control" value="{{ user_first_name }}" readonly>
+                    <small class="text-muted">Géré par l'administration.</small>
+                </div>
+                <div class="col-md-6 mb-3">
+                    <label class="form-label">Nom</label>
+                    <input type="text" name="last_name" class="form-control" value="{{ user_last_name }}" readonly>
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Email professionnel</label>
+                <input type="email" name="email" class="form-control" value="{{ user_email }}">
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Téléphone</label>
+                <input type="text" name="telephone" class="form-control" placeholder="Numéro direct" value="{{ current_user_data.telephone|default:'' }}">
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label">Spécialité</label>
+                <select name="specialite" class="form-select bg-white text-dark">
+                    <option value="Dermatologue" class="text-dark" {% if current_user_data.specialite == 'Dermatologue' %}selected{% endif %}>Dermatologue</option>
+                    <option value="Médecin Généraliste" class="text-dark" {% if current_user_data.specialite == 'Médecin Généraliste' %}selected{% endif %}>Médecin Généraliste</option>
+                    <option value="Oncologue" class="text-dark" {% if current_user_data.specialite == 'Oncologue' %}selected{% endif %}>Oncologue</option>
+                </select>
+            </div>
+
+            <div class="text-end mt-4">
+                <button type="submit" class="btn btn-success"><i class="bi bi-save"></i> Enregistrer les modifications</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% else %}
+<!-- En-tête -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4 class="mb-0 fw-bold">Bonjour Dr. {{ user_last_name|default:user_first_name|default:"Médecin" }}</h4>
+    </div>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addPatientModal">
+        <i class="bi bi-plus-lg"></i> Nouveau patient
+    </button>
+</div>
+
+<!-- Statistiques Médecin -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card stat-card p-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle p-3 bg-primary bg-opacity-10">
+                    <i class="bi bi-people fs-3 text-primary"></i>
+                </div>
+                <div>
+                    <div class="text-muted small">Patients assignés</div>
+                    <div class="fs-3 fw-bold">{{ total_patients }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card stat-card p-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle p-3 bg-warning bg-opacity-10">
+                    <i class="bi bi-hourglass-split fs-3 text-warning"></i>
+                </div>
+                <div>
+                    <div class="text-muted small">En attente de validation</div>
+                    <div class="fs-3 fw-bold">{{ analyses_attente }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card stat-card p-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle p-3 bg-success bg-opacity-10">
+                    <i class="bi bi-check-circle fs-3 text-success"></i>
+                </div>
+                <div>
+                    <div class="text-muted small">Analyses du jour</div>
+                    <div class="fs-3 fw-bold">{{ analyses_today }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- TABLE PATIENTS (Médecin)                                      -->
+<!-- ============================================================ -->
+<div class="card stat-card mb-4">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+        <h5 class="mb-0 fw-semibold"><i class="bi bi-people me-2"></i>Mes patients</h5>
+        <div style="max-width: 250px;">
+            <input type="text" id="patientSearch" class="form-control form-control-sm" placeholder="Rechercher par nom ou email..." onkeyup="filterPatients()">
+        </div>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Patient</th>
+                    <th>Ajouté le</th>
+                    <th>Dernière MAJ</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for patient in patients %}
+                <tr class="patient-row" data-search="{{ patient.first_name|lower }} {{ patient.last_name|lower }} {{ patient.email|lower }}">
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="patient-avatar">
+                                {{ patient.first_name|first|upper|default:"P" }}
+                            </div>
+                            <div>
+                                <div class="fw-semibold">
+                                    {{ patient.first_name|default:"" }} {{ patient.last_name|default:"" }}
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                    <td>{{ patient.created_at|slice:":10"|default:"---" }}</td>
+                    <td>{{ patient.updated_at|slice:":10"|default:"---" }}</td>
+                    <td>
+                        <!-- Voir détail patient -->
+                        <a href="{% url 'patient_detail' patient.id %}" class="btn btn-sm btn-outline-primary me-1"
+                            title="Voir le dossier">
+                            <i class="bi bi-folder2-open"></i>
+                        </a>
+
+                        <!-- Nouveau diagnostic pour CE patient -->
+                        <form id="uploadForm-{{ patient.id }}" action="{% url 'upload' %}" method="post" enctype="multipart/form-data" style="display:none;">
+                            {% csrf_token %}
+                            <input type="hidden" name="patient_id" value="{{ patient.id }}">
+                            <input type="file" id="fileInput-{{ patient.id }}" name="image" accept="image/*" onchange="document.getElementById('uploadForm-{{ patient.id }}').submit();">
+                        </form>
+                        <button type="button" onclick="document.getElementById('fileInput-{{ patient.id }}').click();" class="btn btn-sm btn-outline-success me-1" title="Nouveau diagnostic">
+                            <i class="bi bi-cloud-upload"></i>
+                        </button>
+
+                        <!-- Supprimer patient -->
+                        <button class="btn btn-sm btn-outline-danger" onclick="confirmDelete({{ patient.id }})"
+                            title="Supprimer">
+                            <i class="bi bi-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="4" class="text-center text-muted py-4">
+                        <i class="bi bi-person-x fs-3 d-block mb-2 opacity-50"></i>
+                        Aucun patient enregistré pour le moment.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- HISTORIQUE DIAGNOSTICS & CONCORDANCE                            -->
+<!-- ============================================================ -->
+<div class="card stat-card">
+    <div class="card-header bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h5 class="mb-0 fw-semibold d-flex align-items-center">
+            <i class="bi bi-clock-history me-2"></i>Historique & Concordance
+            <span class="badge bg-primary bg-opacity-10 text-primary ms-3 border border-primary">Taux d'accord IA : {{ concordance }}%</span>
+        </h5>
+        <div class="d-flex gap-2 flex-wrap">
+            <select id="filterStatus" class="form-select form-select-sm" onchange="filterDiagnostics()" style="width: auto;">
+                <option value="">Statut (Tous)</option>
+                <option value="pending">En attente / En cours</option>
+                <option value="completed">Terminé (IA)</option>
+                <option value="validated">Validé</option>
+                <option value="rejected">Rejeté</option>
+            </select>
+            <input type="date" id="filterDate" class="form-control form-control-sm" onchange="filterDiagnostics()" style="width: auto;">
+            <input type="text" id="filterMaladie" class="form-control form-control-sm" placeholder="Maladie..." onkeyup="filterDiagnostics()" style="width: 150px;">
+        </div>
+    </div>
+    <div class="card-body p-0">
+        {% if diagnostics %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0" id="diagnosticsTable">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date</th>
+                        <th>Image</th>
+                        <th>Patient</th>
+                        <th>Prédiction</th>
+                        <th>Statut</th>
+                        <th>Concordance</th>
+                        <th>Détail / PDF</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in diagnostics %}
+                    <tr class="diagnostic-row" 
+                        data-status="{{ d.status|default:'pending' }}" 
+                        data-date="{{ d.created_at|slice:':10' }}" 
+                        data-maladie="{{ d.prediction|lower|default:'' }}">
+                        <td>{{ d.created_at|slice:":10"|default:"---" }}</td>
+                        <td>
+                            {% if d.image_b64 %}
+                            <img src="{{ d.image_b64 }}" alt="diagnostic" class="rounded"
+                                style="width:45px;height:45px;object-fit:cover;">
+                            {% elif d.image %}
+                            <img src="{{ d.image }}" alt="diagnostic" class="rounded"
+                                style="width:45px;height:45px;object-fit:cover;">
+                            {% else %}
+                            <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if d.patient %}
+                            Patient #{{ d.patient }}
+                            {% else %}
+                            —
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="fw-bold mb-1" style="font-size:0.95rem; color:#4b5563;">#{{ d.id }}</div>
+                            {% if d.prediction %}
+                                {% if d.prediction == 'nv' %}
+                                    <span class="badge bg-success">Naevus mélanocytaire</span>
+                                {% elif d.prediction == 'mel' %}
+                                    <span class="badge bg-danger">Mélanome</span>
+                                {% elif d.prediction == 'bkl' %}
+                                    <span class="badge bg-info text-dark">Kératose bénigne</span>
+                                {% elif d.prediction == 'bcc' %}
+                                    <span class="badge bg-warning text-dark">Carcinome basocellulaire</span>
+                                {% elif d.prediction == 'akiec' %}
+                                    <span class="badge bg-orange" style="background-color:#fd7e14;">Kératose actinique</span>
+                                {% elif d.prediction == 'df' %}
+                                    <span class="badge bg-secondary">Dermatofibrome</span>
+                                {% elif d.prediction == 'vasc' %}
+                                    <span class="badge bg-purple" style="background-color:#6f42c1;">Lésion vasculaire</span>
+                                {% else %}
+                                    <span class="badge bg-dark">{{ d.prediction }}</span>
+                                {% endif %}
+                            {% else %}
+                                <span class="text-muted fst-italic">En attente...</span>
+                            {% endif %}
+                            {% if d.confidence %}
+                            <div class="small text-muted mt-1">{{ d.confidence|floatformat:1 }}% confiance</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge
+                            {% if d.status == 'completed' %}bg-success
+                            {% elif d.status == 'validated' %}bg-primary
+                            {% elif d.status == 'processing' %}bg-warning text-dark
+                            {% elif d.status == 'failed' %}bg-danger
+                            {% else %}bg-secondary{% endif %}">
+                                {{ d.status|default:"pending" }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if d.status == 'validated' %}
+                                <span class="text-success"><i class="bi bi-check-circle-fill me-1"></i>Accord</span>
+                            {% elif d.status == 'rejected' %}
+                                <span class="text-danger" title="{{ d.medecin_comment|default:'Aucun commentaire' }}">
+                                    <i class="bi bi-x-circle-fill me-1"></i>Désaccord
+                                </span>
+                                {% if d.medecin_comment %}
+                                <div class="small text-muted mt-1 fst-italic" style="max-width: 150px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                                    "{{ d.medecin_comment }}"
+                                </div>
+                                {% endif %}
+                            {% else %}
+                                <span class="text-muted"><i class="bi bi-dash"></i></span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="d-flex gap-1">
+                                <a href="{% url 'result' diagnostic_id=d.id %}" class="btn btn-sm btn-outline-primary" title="Voir l'analyse">
+                                    <i class="bi bi-eye"></i>
+                                </a>
+                                {% if d.status == 'validated' or d.status == 'rejected' %}
+                                <a href="{% url 'download_diagnostic' diagnostic_id=d.id %}" class="btn btn-sm btn-outline-danger" title="Télécharger le rapport PDF" target="_blank">
+                                    <i class="bi bi-file-earmark-pdf"></i>
+                                </a>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-muted">
+            <i class="bi bi-folder2-open fs-1 mb-3 opacity-50"></i>
+            <p>Aucun diagnostic pour le moment.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- MODAL NOUVEAU PATIENT                                         -->
+<!-- ============================================================ -->
+<div class="modal fade" id="addPatientModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-person-plus me-2"></i>Nouveau patient
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_patient">
+                <div class="modal-body">
+                    <h6 class="mb-3 text-primary border-bottom pb-2">Informations d'identification</h6>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Email</label>
+                            <input type="email" name="email" class="form-control" placeholder="patient@example.com" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Identifiant unique</label>
+                            <input type="text" name="username" class="form-control" placeholder="Identifiant" required autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Prénom</label>
+                            <input type="text" name="first_name" class="form-control" placeholder="Prénom" required>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Nom</label>
+                            <input type="text" name="last_name" class="form-control" placeholder="Nom" required>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Mot de passe</label>
+                            <input type="password" name="password" class="form-control" placeholder="********" required autocomplete="new-password">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Téléphone</label>
+                            <input type="text" name="telephone" class="form-control" placeholder="Numéro">
+                        </div>
+                    </div>
+
+                    <h6 class="mt-2 mb-3 text-primary border-bottom pb-2">Dossier Médical Base</h6>
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Sexe</label>
+                            <select name="sexe" class="form-select">
+                                <option value="">---</option>
+                                <option value="M">Masculin</option>
+                                <option value="F">Féminin</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Date de naissance</label>
+                            <input type="date" name="date_naissance" class="form-control">
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="form-label">Groupe Sanguin</label>
+                            <select name="groupe_sanguin" class="form-select">
+                                <option value="">---</option>
+                                <option value="A+">A+</option><option value="A-">A-</option>
+                                <option value="B+">B+</option><option value="B-">B-</option>
+                                <option value="AB+">AB+</option><option value="AB-">AB-</option>
+                                <option value="O+">O+</option><option value="O-">O-</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Antécédents médicaux / dermatologiques</label>
+                        <textarea name="antecedents" class="form-control" rows="2" placeholder="Cancers de la peau, coups de soleil sévères..."></textarea>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Allergies connues</label>
+                        <textarea name="allergies" class="form-control" rows="1" placeholder="Allergies médicamenteuses..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg"></i> Créer
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    function confirmDelete(patientId) {
+        if (confirm('Êtes-vous sûr de vouloir supprimer ce patient ? Cette action est irréversible.')) {
+            const form = document.createElement('form');
+            form.method = 'POST';
+            form.action = `/patient/${patientId}/delete/`;
+            const csrfInput = document.createElement('input');
+            csrfInput.type = 'hidden';
+            csrfInput.name = 'csrfmiddlewaretoken';
+            csrfInput.value = '{{ csrf_token }}';
+            form.appendChild(csrfInput);
+            document.body.appendChild(form);
+            form.submit();
+        }
+    }
+
+    // Auto-refresh when an analysis is running
+    document.addEventListener("DOMContentLoaded", function() {
+        let hasPending = false;
+        const spans = document.querySelectorAll('span.fst-italic');
+        for (let s of spans) {
+            if (s.textContent.includes('En attente')) {
+                hasPending = true;
+                break;
+            }
+        }
+        if (hasPending) {
+            setTimeout(function() {
+                window.location.reload();
+            }, 3000); // refresh after 3 seconds
+        }
+    });
+
+    function filterPatients() {
+        let input = document.getElementById('patientSearch').value.toLowerCase();
+        let rows = document.querySelectorAll('.patient-row');
+        rows.forEach(row => {
+            let searchData = row.getAttribute('data-search');
+            if (searchData.indexOf(input) > -1) {
+                row.style.display = "";
+            } else {
+                row.style.display = "none";
+            }
+        });
+    }
+
+    function filterDiagnostics() {
+        let statusFilter = document.getElementById('filterStatus').value;
+        let dateFilter = document.getElementById('filterDate').value; // format YYYY-MM-DD
+        let maladieFilter = document.getElementById('filterMaladie').value.toLowerCase();
+        
+        let rows = document.querySelectorAll('.diagnostic-row');
+        rows.forEach(row => {
+            let rowStatus = row.getAttribute('data-status');
+            let rowDate = row.getAttribute('data-date'); // expected YYYY-MM-DD
+            let rowMaladie = row.getAttribute('data-maladie');
+            
+            let show = true;
+            
+            if (statusFilter && rowStatus !== statusFilter) {
+                // If pending filter is selected, match 'pending' or 'processing'
+                if (statusFilter === 'pending') {
+                    if (rowStatus !== 'pending' && rowStatus !== 'processing') show = false;
+                } else {
+                    show = false;
+                }
+            }
+            if (dateFilter && rowDate !== dateFilter) {
+                show = false;
+            }
+            if (maladieFilter && rowMaladie.indexOf(maladieFilter) === -1) {
+                show = false;
+            }
+            
+            row.style.display = show ? "" : "none";
+        });
+    }
+</script>
+
+
+
+{% endif %}
+{% endblock %}

@@ -1,0 +1,22 @@
+# ===========================================
+# Service Intelligence Artificielle (FastAPI + Swin Transformer)
+# ===========================================
+
+fastapi==0.110.0
+uvicorn[standard]==0.27.1
+python-multipart==0.0.9
+python-dotenv==1.0.1
+requests==2.31.0
+
+# PyTorch CPU-only (via index dédié — installé dans le Dockerfile)
+# torch et torchvision sont installés séparément dans le Dockerfile
+
+# Traitement d'images
+Pillow>=9.0.0
+numpy>=1.23.0
+opencv-python-headless>=4.7.0
+matplotlib>=3.7.0
+scipy>=1.10.0
+
+# Modèle IA (timm pour Swin Transformer)
+timm>=0.9.0

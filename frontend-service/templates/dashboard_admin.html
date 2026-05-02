@@ -1,0 +1,500 @@
+{% extends 'base.html' %}
+{% block title %}Administration - DermaDiag{% endblock %}
+{% block content %}
+
+{% if active_tab == 'medecins' %}
+<!-- ============================================================ -->
+<!-- GESTION DES MEDECINS                                           -->
+<!-- ============================================================ -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4 class="mb-0 fw-bold">Gestion des Médecins</h4>
+        <small class="text-muted">Administrez les accès et consultez l'activité de vos cliniciens.</small>
+    </div>
+    <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addMedecinModal">
+        <i class="bi bi-plus-lg"></i> Nouveau médecin
+    </button>
+</div>
+
+<!-- Table Tous les médecins -->
+<div class="card stat-card mb-4">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0 fw-semibold"><i class="bi bi-hospital me-2"></i>Tous les médecins</h5>
+    </div>
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Médecin</th>
+                        <th>Spécialité</th>
+                        <th>N° RPPS</th>
+                        <th>Contact</th>
+                        <th>Statut</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for medecin in all_medecins %}
+                    <tr class="{% if selected_medecin and selected_medecin.id == medecin.id %}bg-primary bg-opacity-10{% endif %}"
+                        style="{% if not medecin.is_active %}opacity: 0.6;{% endif %}">
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="patient-avatar {% if not medecin.is_active %}bg-secondary text-white border-secondary{% endif %}">
+                                    {{ medecin.first_name|first|upper|default:"M" }}
+                                </div>
+                                <div>
+                                    <div class="fw-semibold text-white">
+                                        Dr. {{ medecin.first_name|default:"" }} {{ medecin.last_name|default:"" }}
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+                        <td>{{ medecin.specialite|default:"Dermatologue" }}</td>
+                        <td><span class="text-muted">{{ medecin.numero_rpps|default:"Non renseigné" }}</span></td>
+                        <td>{{ medecin.email }}<br><small class="text-muted">{{ medecin.telephone|default:"" }}</small></td>
+                        <td>
+                            {% if medecin.is_active %}
+                                <span class="badge bg-success">Actif</span>
+                            {% else %}
+                                <span class="badge bg-secondary">Suspendu</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <!-- Voir Diagnostics -->
+                            <a href="?tab=medecins&medecin_id={{ medecin.id }}" class="btn btn-sm btn-outline-primary me-1" title="Voir l'activité">
+                                <i class="bi bi-activity"></i>
+                            </a>
+
+                            <!-- Suspendre / Réactiver -->
+                            <form method="post" action="{% url 'dashboard' %}?tab=medecins" style="display:inline;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="suspend_medecin">
+                                <input type="hidden" name="medecin_id" value="{{ medecin.id }}">
+                                <button type="submit" class="btn btn-sm {% if medecin.is_active %}btn-outline-warning{% else %}btn-outline-success{% endif %} me-1" 
+                                        title="{% if medecin.is_active %}Suspendre{% else %}Réactiver{% endif %}">
+                                    {% if medecin.is_active %}
+                                        <i class="bi bi-pause-circle"></i>
+                                    {% else %}
+                                        <i class="bi bi-play-circle"></i>
+                                    {% endif %}
+                                </button>
+                            </form>
+
+                            <!-- Supprimer définitivement -->
+                            <form method="post" action="{% url 'dashboard' %}?tab=medecins" style="display:inline;"
+                                  onsubmit="return confirm('Attention ! Voulez-vous vraiment SUPPRIMER ce médecin ? Cette action est irréversible.');">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="delete_medecin">
+                                <input type="hidden" name="medecin_id" value="{{ medecin.id }}">
+                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Supprimer">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center text-muted py-4">
+                            <i class="bi bi-hospital fs-3 d-block mb-2 opacity-50"></i>
+                            Aucun médecin enregistré.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Diagnostics du médecin sélectionné -->
+{% if selected_medecin %}
+<div class="card stat-card border-primary border-opacity-50 mt-4">
+    <div class="card-header bg-primary bg-opacity-10 py-3 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0 fw-semibold text-primary">
+            <i class="bi bi-journal-medical me-2"></i>Patients & Diagnostics — Dr. {{ selected_medecin.first_name }} {{ selected_medecin.last_name }}
+        </h5>
+        <a href="?tab=medecins" class="btn btn-sm btn-outline-secondary"><i class="bi bi-x-lg"></i> Fermer</a>
+    </div>
+    <div class="card-body p-0">
+        {% if medecin_diagnostics %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date</th>
+                        <th>Image</th>
+                        <th>Patient</th>
+                        <th>Prédiction IA</th>
+                        <th>Confiance</th>
+                        <th>Statut</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for d in medecin_diagnostics %}
+                <tr>
+                    <td>{{ d.created_at|slice:":10"|default:"---" }}</td>
+                    <td>
+                        {% if d.image_b64 %}
+                        <img src="{{ d.image_b64 }}" alt="diagnostic" class="rounded" style="width:45px;height:45px;object-fit:cover;">
+                        {% elif d.image %}
+                        <img src="{{ d.image }}" alt="diagnostic" class="rounded" style="width:45px;height:45px;object-fit:cover;">
+                        {% else %}
+                        <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="patient-avatar" style="width:30px;height:30px;font-size:12px;">
+                                {{ d.patient_first_name|first|upper|default:"P" }}
+                            </div>
+                            <div>
+                                <div class="fw-semibold text-white">
+                                    {{ d.patient_first_name|default:"" }} {{ d.patient_last_name|default:"" }}
+                                </div>
+                                <small class="text-muted">#P-{{ d.patient }}</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        {% if d.prediction %}
+                        <strong class="text-primary">{{ d.prediction }}</strong>
+                        {% else %}
+                        <span class="text-muted fst-italic">En attente...</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if d.confidence %}
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="progress flex-grow-1 bg-dark" style="height:6px;width:60px;">
+                                <div class="progress-bar {% if d.confidence > 0.8 %}bg-success{% elif d.confidence > 0.5 %}bg-warning{% else %}bg-danger{% endif %}"
+                                     style="width:{% widthratio d.confidence 1 100 %}%">
+                                </div>
+                            </div>
+                            <small class="text-muted fw-bold">{% widthratio d.confidence 1 100 %}%</small>
+                        </div>
+                        {% else %}
+                        <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="badge
+                            {% if d.status == 'completed' %}bg-success
+                            {% elif d.status == 'validated' %}bg-primary
+                            {% elif d.status == 'processing' %}bg-warning text-dark
+                            {% elif d.status == 'pending' %}bg-secondary
+                            {% elif d.status == 'failed' %}bg-danger
+                            {% else %}bg-secondary{% endif %}">
+                            {{ d.status|upper }}
+                        </span>
+                    </td>
+                    <td>
+                        <a href="{% url 'result' diagnostic_id=d.id %}" class="btn btn-sm btn-outline-primary" title="Consulter">
+                            <i class="bi bi-eye"></i> Voir
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-muted">
+            <i class="bi bi-clipboard2-x fs-1 mb-3 opacity-50"></i>
+            <p>Ce médecin n'a réalisé aucun diagnostic pour le moment.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+<!-- Modal Nouveau Médecin -->
+<div class="modal fade" id="addMedecinModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-person-plus me-2"></i>Ajouter un médecin
+                </h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'dashboard' %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create_medecin">
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Email professionnel</label>
+                        <input type="email" name="email" class="form-control" placeholder="dr.nom@hopital.fr" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Identifiant de connexion</label>
+                        <input type="text" name="username" class="form-control" placeholder="identifiant_medecin" required autocomplete="off">
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Prénom</label>
+                            <input type="text" name="first_name" class="form-control" placeholder="Prénom">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Nom</label>
+                            <input type="text" name="last_name" class="form-control" placeholder="Nom">
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Spécialité</label>
+                            <select name="specialite" class="form-select">
+                                <option value="Dermatologue">Dermatologue</option>
+                                <option value="Médecin Généraliste">Médecin Généraliste</option>
+                                <option value="Oncologue">Oncologue</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="form-label">Numéro RPPS</label>
+                            <input type="text" name="numero_rpps" class="form-control" placeholder="12345678901">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Téléphone de contact</label>
+                        <input type="text" name="telephone" class="form-control" placeholder="01 23 45 67 89">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Mot de passe provisoire</label>
+                        <input type="password" name="password" class="form-control" required autocomplete="new-password">
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="bi bi-check-lg"></i> Créer le compte
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+{% else %}
+<!-- ============================================================ -->
+<!-- DASHBOARD PRINCIPAL                                            -->
+<!-- ============================================================ -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4 class="mb-0 fw-bold">Bonjour Mr. {{ user_last_name|default:user_first_name|default:"Admin" }}</h4>
+    </div>
+</div>
+
+<!-- Statistiques Admin -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card stat-card p-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle p-3 bg-primary bg-opacity-10">
+                    <i class="bi bi-heart-pulse text-primary fs-3"></i>
+                </div>
+                <div>
+                    <div class="text-muted small">Médecins actifs</div>
+                    <div class="fs-3 fw-bold">{{ medecins_count }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stat-card p-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle p-3 bg-success bg-opacity-10">
+                    <i class="bi bi-people text-success fs-3"></i>
+                </div>
+                <div>
+                    <div class="text-muted small">Patients enregistrés</div>
+                    <div class="fs-3 fw-bold">{{ patients|length }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stat-card p-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle p-3 bg-warning bg-opacity-10">
+                    <i class="bi bi-clipboard2-data text-warning fs-3"></i>
+                </div>
+                <div>
+                    <div class="text-muted small">Diagnostics totaux</div>
+                    <div class="fs-3 fw-bold">{{ diagnostics|length }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card stat-card p-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle p-3 bg-danger bg-opacity-10">
+                    <i class="bi bi-shield-check text-danger fs-3"></i>
+                </div>
+                <div>
+                    <div class="text-muted small">Concordance IA</div>
+                    <div class="fs-3 fw-bold">{{ concordance }}%</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- TABLE MEDECINS (Vue Admin)                                     -->
+<!-- ============================================================ -->
+<div class="card stat-card mb-4">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center py-3">
+        <h5 class="mb-0 fw-semibold"><i class="bi bi-hospital me-2"></i>Médecins Actifs</h5>
+    </div>
+    <div class="card-body p-0">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Médecin</th>
+                    <th>Spécialité</th>
+                    <th>N° RPPS</th>
+                    <th>Contact</th>
+                    <th>Statut</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for medecin in medecins %}
+                <tr>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="patient-avatar">
+                                {{ medecin.first_name|first|upper|default:"M" }}
+                            </div>
+                            <div>
+                                <div class="fw-semibold text-white">
+                                    Dr. {{ medecin.first_name|default:"" }} {{ medecin.last_name|default:"" }}
+                                </div>
+                            </div>
+                        </div>
+                    </td>
+                    <td>{{ medecin.specialite|default:"Dermatologue" }}</td>
+                    <td><span class="text-muted">{{ medecin.numero_rpps|default:"Non renseigné" }}</span></td>
+                    <td>{{ medecin.email }}<br><small class="text-muted">{{ medecin.telephone|default:"" }}</small></td>
+                    <td><span class="badge bg-success">Actif</span></td>
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="5" class="text-center text-muted py-4">
+                        <i class="bi bi-person-x fs-3 d-block mb-2 opacity-50"></i>
+                        Aucun médecin actif pour le moment.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- ACTIVITE DU JOUR (Surveillance Globale)                        -->
+<!-- ============================================================ -->
+<div class="card stat-card mb-4">
+    <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+        <h5 class="mb-0 fw-semibold">
+            <i class="bi bi-activity me-2"></i>{{ activity_label|default:"Activité de la Journée" }} (Diagnostics)
+        </h5>
+        <span class="badge bg-primary rounded-pill">{{ diagnostics_today|length }}</span>
+    </div>
+    <div class="card-body p-0">
+        {% if diagnostics_today %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date & Heure</th>
+                        <th>Image</th>
+                        <th>Patient</th>
+                        <th>Prédiction IA</th>
+                        <th>Confiance IA</th>
+                        <th>Statut</th>
+                        <th>Détail</th>
+                    </tr>
+                </thead>
+                <tbody>
+                {% for d in diagnostics_today %}
+                <tr>
+                    <td>
+                        <div>{{ d.created_at|slice:":10"|default:"---" }}</div>
+                        <small class="text-muted">{{ d.created_at|slice:"11:16" }}</small>
+                    </td>
+                    <td>
+                        {% if d.image_b64 %}
+                        <img src="{{ d.image_b64 }}" alt="diagnostic" class="rounded border shadow-sm" style="width:45px;height:45px;object-fit:cover;">
+                        {% elif d.image %}
+                        <img src="{{ d.image }}" alt="diagnostic" class="rounded border shadow-sm" style="width:45px;height:45px;object-fit:cover;">
+                        {% else %}
+                        <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="patient-avatar" style="width:30px;height:30px;font-size:12px;">
+                                {{ d.patient_first_name|first|upper|default:"P" }}
+                            </div>
+                            <div>
+                                <div class="fw-semibold text-white">
+                                    {{ d.patient_first_name|default:"" }} {{ d.patient_last_name|default:"" }}
+                                </div>
+                                <small class="text-muted">#P-{{ d.patient }}</small>
+                            </div>
+                        </div>
+                    </td>
+                    <td>
+                        {% if d.prediction %}
+                        <strong class="text-primary">{{ d.prediction }}</strong>
+                        {% else %}
+                        <span class="text-muted fst-italic">En attente...</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        {% if d.confidence %}
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="progress flex-grow-1 bg-dark" style="height:6px;width:60px;">
+                                <div class="progress-bar {% if d.confidence > 0.8 %}bg-success{% elif d.confidence > 0.5 %}bg-warning{% else %}bg-danger{% endif %}"
+                                     style="width:{% widthratio d.confidence 1 100 %}%">
+                                </div>
+                            </div>
+                            <small class="text-muted fw-bold">{% widthratio d.confidence 1 100 %}%</small>
+                        </div>
+                        {% else %}
+                        <span class="text-muted">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
+                        <span class="badge
+                            {% if d.status == 'completed' %}bg-success
+                            {% elif d.status == 'validated' %}bg-primary
+                            {% elif d.status == 'processing' %}bg-warning
+                            {% elif d.status == 'failed' %}bg-danger
+                            {% else %}bg-secondary{% endif %}">
+                            {{ d.status|default:"pending" }}
+                        </span>
+                    </td>
+                    <td>
+                        <a href="{% url 'result' diagnostic_id=d.id %}" class="btn btn-sm btn-outline-primary" title="Voir les détails">
+                            <i class="bi bi-eye"></i> Consulter
+                        </a>
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-muted">
+            <i class="bi bi-calendar2-check fs-1 mb-3 opacity-50"></i>
+            <p>Aucun diagnostic n'a été créé aujourd'hui.</p>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+{% endblock %}

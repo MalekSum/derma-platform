@@ -1,0 +1,169 @@
+{% extends 'base.html' %}
+{% block title %}Mon espace - DermaDiag{% endblock %}
+{% block content %}
+
+<!-- En-tête -->
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h4 class="mb-0 fw-bold">Bonjour,
+            {% if user_first_name or user_last_name %}
+            {{ user_first_name }} {{ user_last_name }}
+            {% else %}
+            {{ user_email|default:"Utilisateur" }}
+            {% endif %}
+
+        </h4>
+        <small class="text-muted">Rôle: {{ user_role }}</small>
+    </div>
+</div>
+
+<!-- Statistiques Patient -->
+<div class="row g-3 mb-4">
+    <div class="col-md-4">
+        <div class="card stat-card p-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle p-3" style="background:#0d6efd20">
+                    <i class="bi bi-person-circle fs-3 text-primary"></i>
+                </div>
+                <div>
+                    <div class="text-muted small">Mon profil</div>
+                    <div class="fw-semibold">
+                        {% if user_first_name or user_last_name %}
+                        {{ user_first_name }} {{ user_last_name }}
+                        {% else %}
+                        {{ user_email|default:"Utilisateur" }}
+                        {% endif %}
+                    </div>
+                    <div class="badge bg-primary mt-1">{{ user_role }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card stat-card p-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle p-3" style="background:#19875420">
+                    <i class="bi bi-clipboard2-check fs-3 text-success"></i>
+                </div>
+                <div>
+                    <div class="text-muted small">Total diagnostics</div>
+                    <div class="fs-3 fw-bold">{{ diagnostics|length }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card stat-card p-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle p-3" style="background:#ffc10720">
+                    <i class="bi bi-hourglass-split fs-3 text-warning"></i>
+                </div>
+                <div>
+                    <div class="text-muted small">En attente</div>
+                    <div class="fs-3 fw-bold">{{ pending_count }}</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ============================================================ -->
+<!-- BOUTON UPLOAD (Patient)                                       -->
+<!-- ============================================================ -->
+<div class="mb-4">
+    <a href="{% url 'upload' %}" class="btn btn-primary">
+        <i class="bi bi-cloud-upload me-2"></i>Nouveau diagnostic
+    </a>
+</div>
+
+<!-- ============================================================ -->
+<!-- HISTORIQUE DIAGNOSTICS                                        -->
+<!-- ============================================================ -->
+<div class="card stat-card">
+    <div class="card-header bg-white py-3">
+        <h5 class="mb-0 fw-semibold">
+            <i class="bi bi-clock-history me-2"></i>Historique des diagnostics
+        </h5>
+    </div>
+    <div class="card-body p-0">
+        {% if diagnostics %}
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Date</th>
+                        <th>Image</th>
+                        <th>Patient</th>
+                        <th>Prédiction</th>
+                        <th>Confiance</th>
+                        <th>Statut</th>
+                        <th>Détail</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for d in diagnostics %}
+                    <tr>
+                        <td>{{ d.created_at|slice:":10"|default:"---" }}</td>
+                        <td>
+                            {% if d.image %}
+                            <img src="{{ d.image }}" alt="diagnostic" class="rounded"
+                                style="width:45px;height:45px;object-fit:cover;">
+                            {% else %}
+                            <span class="text-muted">—</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if d.patient %}
+                            Patient #{{ d.patient }}
+                            {% else %}
+                            —
+                            {% endif %}
+                        </td>
+                        <td>{{ d.prediction|default:"En attente" }}</td>
+                        <td>
+                            {% if d.confidence %}
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="progress flex-grow-1" style="height:6px;width:80px;">
+                                    <div class="progress-bar bg-success"
+                                        style="width:{{ d.confidence|floatformat:0 }}%">
+                                    </div>
+                                </div>
+                                <small>{{ d.confidence|floatformat:1 }}%</small>
+                            </div>
+                            {% else %}
+                            —
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="badge
+                            {% if d.status == 'completed' %}bg-success
+                            {% elif d.status == 'validated' %}bg-primary
+                            {% elif d.status == 'processing' %}bg-warning text-dark
+                            {% elif d.status == 'failed' %}bg-danger
+                            {% else %}bg-secondary{% endif %}">
+                                {{ d.status|default:"pending" }}
+                            </span>
+                        </td>
+                        <td>
+                            <a href="{% url 'result' diagnostic_id=d.id %}" class="btn btn-sm btn-outline-primary">
+                                <i class="bi bi-eye"></i>
+                            </a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-center py-5 text-muted">
+            <i class="bi bi-folder2-open fs-1 mb-3 opacity-50"></i>
+            <p>Aucun diagnostic pour le moment.</p>
+            <a href="{% url 'upload' %}" class="btn btn-outline-primary">
+                Commencer une analyse
+            </a>
+        </div>
+        {% endif %}
+    </div>
+</div>
+
+{% endblock %}
